@@ -1056,6 +1056,10 @@ body{overflow-x:hidden}
  .lia-context-row #liaInfo.active .lia-info-detail,.lia-context-row #liaInfo.active .lia-info-extra{max-width:100%!important}
 }
 
+
+/* LIA 7.9 — indicativo discreto sem caixas adicionais */
+.lia-dialogue[data-quiz="active"] .tag{border-color:rgba(255,180,93,.65)!important;background:rgba(100,51,15,.52)!important}
+.lia-dialogue[data-quiz="active"] .tag::after{content:"  •  QUIZ";font-weight:800;color:#ffc788}
 </style>
 <style>
 /* LIA 7.4 — layout lateral contextual, inspirado na referência fornecida.
@@ -1593,7 +1597,7 @@ body::before,body::after{display:none!important}
 <div class="lia-info-primary" id="liaInfoPrimary"></div>
 <div class="lia-info-detail" id="liaInfoDetail"></div>
 <div class="lia-info-extra" id="liaInfoExtra"></div>
-</aside><aside aria-label="Cartão de orientação, exibido quando solicitado" aria-live="polite" class="lia-direction" id="liaDirection"><div class="dir-heading">DIREÇÃO</div><div class="dir-icon" id="liaDirectionIcon">→</div><div class="dir-label" id="liaDirectionLabel"></div><div class="dir-step" id="liaDirectionStep"></div></aside><div class="lia-welcome-copy" aria-label="Recepção digital FAZESP"><span class="lia-welcome-indicator" aria-hidden="true">✦</span><div><strong id="liaContextLabel">VOCÊ PODE PERGUNTAR</strong><span id="liaContextSuggestion">Bom dia!</span></div></div><div class="lia-school-id"><div class="lia-school-symbol"><svg aria-hidden="true" fill="none" viewbox="0 0 64 64"><path d="M7 56V24l17-8v40M24 56V8l26-4v52M50 56V24l8-3v35M3 57h58" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"></path><path d="M13 30v5m0 7v5m18-30v5m8-5v5m-8 8v5m8-5v5m-8 8v5m8-5v5m14-14v5" stroke="currentColor" stroke-linecap="round" stroke-width="3"></path></svg></div><div class="lia-school-copy"><strong>FAZESP</strong><span>Escola Fazendária do Estado de São Paulo</span></div></div></div><div class="lia-test-note">A LIA é uma estagiária novata da FAZESP e ainda está em fase de testes. Por isso, algumas informações podem estar em aprendizado.</div><div class="lia-credits-row"><div class="foot">FAZESP · Escola Fazendária</div><div class="lia-credits">Criado por Gustavo Hugo e Gladstom Alves <span aria-label="Versão 7.8.2" class="lia-version">· v7.8.2</span></div></div></section></div></main>
+</aside><aside aria-label="Cartão de orientação, exibido quando solicitado" aria-live="polite" class="lia-direction" id="liaDirection"><div class="dir-heading">DIREÇÃO</div><div class="dir-icon" id="liaDirectionIcon">→</div><div class="dir-label" id="liaDirectionLabel"></div><div class="dir-step" id="liaDirectionStep"></div></aside><div class="lia-welcome-copy" aria-label="Recepção digital FAZESP"><span class="lia-welcome-indicator" aria-hidden="true">✦</span><div><strong id="liaContextLabel">VOCÊ PODE PERGUNTAR</strong><span id="liaContextSuggestion">Bom dia!</span></div></div><div class="lia-school-id"><div class="lia-school-symbol"><svg aria-hidden="true" fill="none" viewbox="0 0 64 64"><path d="M7 56V24l17-8v40M24 56V8l26-4v52M50 56V24l8-3v35M3 57h58" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"></path><path d="M13 30v5m0 7v5m18-30v5m8-5v5m-8 8v5m8-5v5m-8 8v5m8-5v5m14-14v5" stroke="currentColor" stroke-linecap="round" stroke-width="3"></path></svg></div><div class="lia-school-copy"><strong>FAZESP</strong><span>Escola Fazendária do Estado de São Paulo</span></div></div></div><div class="lia-test-note">A LIA é uma estagiária novata da FAZESP e ainda está em fase de testes. Por isso, algumas informações podem estar em aprendizado.</div><div class="lia-credits-row"><div class="foot">FAZESP · Escola Fazendária</div><div class="lia-credits">Criado por Gustavo Hugo e Gladstom Alves <span aria-label="Versão 8.1" class="lia-version">· v8.1</span></div></div></section></div></main>
 <aside class="admin" id="adminPanel"><div class="admin-header"><span class="admin-symbol">⚙</span><h2>Painel de controle</h2></div><p>Conecte a TV por HDMI, abra a tela da TV em uma segunda janela e arraste-a para o monitor da TV. O microfone fica nesta janela do notebook.</p>
 <div class="actions"><button id="openTv">Abrir tela da TV</button><button class="secondary" id="start">🎙️ Ativar escuta contínua</button><button class="secondary" id="stop">Parar</button></div>
 <div class="message" id="msg"></div>
@@ -1651,6 +1655,23 @@ let lastRecognitionActivity=Date.now(), lastRecognitionReset=0;
 const IDLE_RECOGNITION_RESET_MS=8*60*1000;
 const MICROPHONE_REFRESH_MS=60*1000;
 let nextMicrophoneRefreshAt=Date.now()+MICROPHONE_REFRESH_MS;
+// Controle de ciclo: evita duas sessões concorrentes e bloqueios após a fala.
+let recognitionEpoch=0, lastSpeechFinishedAt=0, answerPendingAt=0;
+const MIC_START_TIMEOUT_MS=8500, MIC_SPEECH_SETTLE_MS=750, MIC_BUSY_TIMEOUT_MS=18000;
+function endSpeechRecognition(){
+ const old=recognition;
+ recognitionActive=false;recognitionStarting=false;recognitionStartAt=0;
+ if(old){try{old.stop()}catch(e){try{old.abort()}catch{}}}
+}
+function cleanupStaleVoice(){
+ if(utterance||!('speechSynthesis' in window))return false;
+ try{
+  if(speechSynthesis.speaking && lastSpeechFinishedAt && Date.now()-lastSpeechFinishedAt>MIC_SPEECH_SETTLE_MS){
+   speechSynthesis.cancel();return true;
+  }
+ }catch(e){console.warn('[LIA] Verificação da voz:',e)}
+ return false;
+}
 const RESET_COOLDOWN_MS=30*1000;
 function recycleRecognition(reason='inatividade'){
  // A escuta é renovada apenas quando a LIA não está ouvindo uma pergunta
@@ -1664,9 +1685,11 @@ function recycleRecognition(reason='inatividade'){
  updateDiagnostics();
  clearTimeout(restartTimer);
  const old=recognition;
+ recognition=null;
  if(old){old.onstart=null;old.onresult=null;old.onerror=null;old.onend=null;
   try{old.abort()}catch{}
  }
+ recognitionEpoch++;
  recognitionActive=false;recognitionStarting=false;recognitionStartAt=0;
  lastRecognitionActivity=now;
  if(setupRecognition()){
@@ -1681,7 +1704,7 @@ function recycleRecognition(reason='inatividade'){
 let suggestionIndex=-1,suggestionTimer=null,suggestionDismissed=false,latestState='idle';
 function suggestionQuestions(){
  // Sugestões rotativas exibidas no card único inferior.
- return ['Onde fica o Pequeno Auditório?', 'O que você é?', 'Bom dia!', 'O que é a FAZESP?', 'Conte uma piada?', 'Quem pode fazer os cursos da FAZESP?'];
+ return ['Onde fica o Pequeno Auditório?', 'O que você é?', 'Bom dia!', 'O que é a FAZESP?', 'Conte uma piada?', 'Vamos fazer um quiz de educação fiscal?', 'Me conte uma curiosidade da Sefaz-SP?', 'Como acompanhar os gastos públicos?'];
 }
 function renderSuggestionCard(text){
  const label=$('liaContextLabel');
@@ -1802,57 +1825,247 @@ function canonicalWords(s){
  return normalize(s)
   .replace(/\b(?:faz|fase|fazes)\s+(?:espe|espi|esp|sp|es\s+pe|es\s+p)\b/g,'fazesp')
   .replace(/\b(?:fasesp|fasespe|fasespi|fasep|fasepe|fazesp|fazespe|fazespi|fazespinha|fazep|fazepe|fazepse|fazepesp)\b/g,'fazesp')
-  .replace(/\bplenaria\b/g,'plenario')
-  .replace(/\bsanitarios?\b|\btoaletes?\b|\bwc\b/g,'banheiro')
-  .replace(/\bauditorio principal\b/g,'grande auditorio');
+  .replace(/\bplenaria\b|\bplenario\b|\bplenariao\b/g,'plenario')
+  .replace(/\b(?:sanitarios?|toaletes?|toilets?|wc|lavabos?)\b/g,'banheiro')
+  .replace(/\b(?:banhera|banero|banheiru|banheiros)\b/g,'banheiro')
+  .replace(/\b(?:auditorios|auditorioss|auditorioo|audit[oó]rio)\b/g,'auditorio')
+  .replace(/\b(?:auditatorio|auditorioo)\b/g,'auditorio')
+  .replace(/\b(?:fases|fasez|fase)\s+(?:sp|espe|espi|espeeee)\b/g,'fazesp')
+  .replace(/\b(?:fazesp|faz es pe|faz esp|fazespi|fazespe|fasespi|fasespe|fasesp|fazespinho|faz espi|fazespeeee)\b/g,'fazesp')
+  .replace(/\bsala\s+(?:numero|n|de numero|de n)\s+(?=\d{3,4}\b)/g,'sala ')
+  .replace(/\bauditorio principal\b/g,'grande auditorio')
+  .replace(/\baudit[oó]rio menor\b/g,'pequeno auditorio')
+  .replace(/\baudit[oó]rio maior\b/g,'grande auditorio');
+}
+/* LIA 8.0 — motor de redundância contextual, sem geração de respostas.
+ * Busca normalizada, índice invertido, ponderação por termo e proteções
+ * contra confusão de salas, gêneros e nomes de auditórios. */
+const LIA_STOP=new Set(['a','o','as','os','de','da','do','das','dos','em','na','no','nas','nos','um','uma','uns','umas',
+ 'lia','por','favor','gentileza','me','mim','eu','voce','voces','pode','poderia','consegue','sabe',
+ 'meu','minha','quero','gostaria','preciso','porfavor','so','apenas','ai','pra','para','agora','entao',
+ 'me','fala','fale','diz','diga','conte','conta','explica','explique','como','qual','quais','quem',
+ 'aqui','esse','essa','isso','tipo','ai','por','gentileza','porfavor','sobre','informacao','informacoes',
+ 'faz','fazer','estao','estar','esta','ficam','fica','teria','onde','encontro','chego','chegar','jeito',
+ 'queria','quer','saber','dizer','sua','seu','suas','seus','tem','existe','ser','e','eh','que','mais']);
+function meaningfulTokens(s){
+ const n=canonicalWords(s);
+ return n.split(' ').filter(w=>w && (w.length>=2||/^\d+$/.test(w)) && !LIA_STOP.has(w))
+  .map(w=>({
+    'cursos':'curso','impostos':'imposto','tribu tos':'tributo','tributos':'tributo','palestras':'palestra',
+    'eventos':'evento','alunos':'aluno','servidores':'servidor','escolas':'escola','salas':'sala',
+    'perguntas':'pergunta','respostas':'resposta','visitas':'visita','elevadores':'elevador',
+    'curiosidades':'curiosidade','escadas':'escada','piadas':'piada','charadas':'charada',
+    'grandes':'grande','pequenos':'pequeno','mulheres':'feminino','homens':'masculino',
+    'feminina':'feminino','masculina':'masculino','horarios':'horario','horas':'hora'
+   }[w]||w));
+}
+// Remove expressões de cortesia somente no índice, nunca nas legendas.
+function topicDomain(s){
+ const n=canonicalWords(s);
+ if(/\b(?:banheiro|sanitario|toalete|wc)\b/.test(n))return 'banheiro';
+ if(/\bescada\b/.test(n))return 'escada';
+ if(/\bauditorio\b/.test(n))return 'auditorio';
+ if(/\b(?:sala|salao)\s*\d{2,4}\b/.test(n))return 'sala-num';
+ if(/\bsala\b/.test(n))return 'sala';
+ if(/\b(?:ala se|ala dom pedro)\b/.test(n))return 'ala';
+ if(/\b(?:piada|piadinha)\b/.test(n))return 'piada';
+ if(/\b(?:charada|adivinha)\b/.test(n))return 'charada';
+ if(/\b(?:quiz|quizz)\b/.test(n))return 'quiz';
+ if(/\b(?:clima|temperatura|chuva|tempo hoje|previsao meteorologica)\b/.test(n))return 'clima';
+ if(/\b(?:icms|ipva|itcmd|tributo|imposto|arrecadacao|orcamento)\b/.test(n))return 'fiscal';
+ return null;
+}
+const LIA_OPPOSITES=[['masculino','feminino'],['grande','pequeno'],['direita','esquerda'],['dom pedro','ala se']];
+function strictConflict(a,b){
+ const has=(s,w)=>(' '+s+' ').includes(' '+w+' ');
+ for(const [x,y] of LIA_OPPOSITES){
+  if((has(a,x)&&has(b,y))||(has(a,y)&&has(b,x)))return true;
+ }
+ const an=(a.match(/\b\d{3,4}\b/g)||[]),bn=(b.match(/\b\d{3,4}\b/g)||[]);
+ if(an.length&&bn.length&&!an.some(n=>bn.includes(n)))return true;
+ if((an.length&&!bn.length)||(bn.length&&!an.length))return true;
+ // Não responder feminino quando só se sabe masculino, nem grande por pequeno.
+ for(const w of ['masculino','feminino','grande','pequeno']){
+  if(has(a,w)!==has(b,w))return true;
+ }
+ return false;
+}
+let searchIndex=[],exactPhraseIndex=new Map(),invertedSearchIndex=new Map(),tokenFreq=new Map();
+function normalizedPhrase(s){
+ return canonicalWords(s).replace(/\b(?:por favor|por gentileza|com licenca)\b/g,' ')
+   .replace(/^(?:lia |ei lia |ola lia |oi lia )+/,'').replace(/\s+/g,' ').trim();
+}
+function buildSearchIndex(){
+ searchIndex=[];exactPhraseIndex.clear();invertedSearchIndex.clear();tokenFreq.clear();
+ for(const entry of entries){
+  for(const q of entry.q){
+   const canonical=normalizedPhrase(q),tok=new Set(meaningfulTokens(canonical));
+   const item={entry,q,canonical,tok,domain:topicDomain(canonical)};
+   searchIndex.push(item);
+   if(!exactPhraseIndex.has(canonical))exactPhraseIndex.set(canonical,item);
+   for(const t of tok){
+    if(!invertedSearchIndex.has(t))invertedSearchIndex.set(t,new Set());
+    invertedSearchIndex.get(t).add(item);
+    tokenFreq.set(t,(tokenFreq.get(t)||0)+1);
+   }
+  }
+ }
+}
+function candidateItems(text){
+ const raw=normalizedPhrase(text),terms=new Set(meaningfulTokens(raw));
+ const exact=exactPhraseIndex.get(raw);
+ if(exact)return {exact,items:[exact]};
+ const collected=new Set();
+ for(const term of terms){for(const item of (invertedSearchIndex.get(term)||[]))collected.add(item)}
+ return {exact:null,items:[...collected]};
 }
 function score(question,trigger,prepared=null){
- const a=canonicalWords(question),b=prepared?.canonical||canonicalWords(trigger);if(!a||!b)return 0;
- if(a===b)return 100;
- const has=(t,w)=>(' '+t+' ').includes(' '+w+' ');
- const x=tokens(a),y=prepared?null:tokens(b);if(!x.length)return 0;
- const xs=new Set(x),ys=prepared?.tok||new Set(y);if(!ys.size)return 0;const shared=[...xs].filter(t=>ys.has(t)).length;
- const precision=shared/ys.size,recall=shared/xs.size;
- const f1=precision+recall?2*precision*recall/(precision+recall):0;
- let result=91*f1;
- if(a.includes(b)&&b.length>=8&&a.length<=b.length+28)result=Math.max(result,88);
- if(b.includes(a)&&a.length>=8)result=Math.max(result,82);
- // Evita confundir gêneros, alas e auditórios.
- const conflicts=[['masculino','feminino'],['grande','pequeno'],['se','dom pedro'],['171','178']];
- for(const [p,q] of conflicts){if((has(a,p)&&has(b,q))||(has(a,q)&&has(b,p)))return 0}
- const qualifiers=['masculino','feminino','grande','pequeno','vip','dom pedro','se','171','178'];
- for(const w of qualifiers){if(has(b,w)&&!has(a,w))result-=30;if(has(a,w)&&!has(b,w))result-=18}
- // Penaliza perguntas com palavras relevantes que o gatilho ignora.
- if(xs.size>ys.size)result-=Math.min(16,(xs.size-ys.size)*5);
- return Math.max(0,result);
+ const a=normalizedPhrase(question),b=prepared?.canonical||normalizedPhrase(trigger);
+ if(!a||!b)return 0;
+ if(a===b)return 120;
+ if(strictConflict(a,b))return 0;
+ const ad=topicDomain(a),bd=prepared?.domain||topicDomain(b);
+ // Evita que a palavra 'escola' direcione um pedido sobre banheiro para outra categoria.
+ if(ad&&bd&&ad!==bd && !((ad==='sala-num'&&bd==='sala')||(ad==='sala'&&bd==='sala-num')))return 0;
+ const as=new Set(meaningfulTokens(a)),bs=prepared?.tok||new Set(meaningfulTokens(b));
+ if(!as.size||!bs.size)return 0;
+ const weight=t=>1+Math.min(1.6,Math.log2(Math.max(1,searchIndex.length)/(1+(tokenFreq.get(t)||0)))/7);
+ const totalA=[...as].reduce((n,t)=>n+weight(t),0),totalB=[...bs].reduce((n,t)=>n+weight(t),0);
+ const match=[...as].filter(t=>bs.has(t)).reduce((n,t)=>n+weight(t),0);
+ if(!match)return 0;
+ const precision=match/totalB, recall=match/totalA;
+ const f1=2*precision*recall/(precision+recall);
+ let result=93*f1;
+ if(a.includes(b)&&b.length>=7)result=Math.max(result,91);
+ else if(b.includes(a)&&a.length>=7)result=Math.max(result,85);
+ if(ad&&ad===bd)result+=4;
+ // Pergunta curta com apenas uma palavra só serve quando a frase-base é igualmente específica.
+ if(as.size===1&&bs.size>2)result-=15;
+ // Evita cruzar uma explicação fiscal com outro imposto que tenha o mesmo padrão de frase.
+ const important=/\b(?:icms|ipva|itcmd|iss|iptu|nota fiscal|fazesp|sefaz|escola)\b/g;
+ const ai=(a.match(important)||[]),bi=(b.match(important)||[]);
+ if(ai.length&&bi.length&&!ai.some(t=>bi.includes(t)))return 0;
+ // Penaliza pedidos genéricos que coincidem somente com termos de cortesia.
+ if(as.size>bs.size+2)result-=Math.min(13,(as.size-bs.size)*3);
+ return Math.max(0,Math.min(115,result));
 }
-let searchIndex=[];
-function buildSearchIndex(){searchIndex=entries.flatMap(entry=>entry.q.map(q=>({entry,q,canonical:canonicalWords(q),tok:new Set(tokens(canonicalWords(q)))})));}
+function rankedMatches(query,max=3){
+ const pool=candidateItems(query);
+ const bestPerEntry=new Map();
+ for(const item of pool.items){
+  const value=score(query,item.q,item);
+  if(value>(bestPerEntry.get(item.entry)?.score||0))bestPerEntry.set(item.entry,{score:value,entry:item.entry,q:item.q});
+ }
+ return [...bestPerEntry.values()].sort((a,b)=>b.score-a.score).slice(0,max);
+}
+// Seleciona entre as alternativas que o serviço de reconhecimento fornece,
+// privilegiando uma transcrição que corresponde à base, sem afirmar certeza.
+function transcriptMatchQuality(text){
+ const n=canonicalWords(text);
+ if(quizState&&/\b(?:primeira|segunda|terceira|opcao|alternativa|um|dois|tres)\b/.test(n))return 110;
+ if(/\b(?:que horas|hora agora|temperatura|clima|vai chover|previsao do tempo)\b/.test(n))return 108;
+ if(/\b(?:conte|conta|outra|piada|curiosidade|charada)\b/.test(n))return 95;
+ return rankedMatches(text,1)[0]?.score||0;
+}
+function chooseTranscript(result){
+ if(!result?.length)return '';
+ let chosen=String(result[0]?.transcript||'').trim(),value=transcriptMatchQuality(chosen);
+ for(let i=1;i<Math.min(3,result.length);i++){
+  const candidate=String(result[i]?.transcript||'').trim();if(!candidate)continue;
+  const s=transcriptMatchQuality(candidate);
+  // Preferir alternativa reconhecível só com margem relevante sobre a mais provável.
+  if(s>=value+14){chosen=candidate;value=s;}
+ }
+ return chosen;
+}
 let lastTrivia=-1;
 let lastResponseIndexByGroup=new Map(), lastConversation=null, speechRateOverride=null, lastIntent=null, pendingClarification=null;
+const answerDeckByGroup=new WeakMap();
+function chooseGroupAnswer(entry){
+ const answers=Array.isArray(entry.a)?entry.a:[entry.a];
+ if(!answers.length)return '';
+ if(answers.length===1)return answers[0];
+ let deck=answerDeckByGroup.get(entry);
+ if(!deck?.length){
+  const prev=lastResponseIndexByGroup.get(entry);
+  deck=answers.map((_,i)=>i);
+  for(let i=deck.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
+  if(deck[deck.length-1]===prev&&deck.length>1){const j=deck.findIndex(x=>x!==prev);[deck[deck.length-1],deck[j]]=[deck[j],deck[deck.length-1]]}
+ }
+ const index=deck.pop();lastResponseIndexByGroup.set(entry,index);answerDeckByGroup.set(entry,deck);
+ return answers[index];
+}
+let pendingSuggestion=null;
+function suggestConfirmation(query,best,runnerUp){
+ const n=normalizedPhrase(query);
+ if(!best||best.score<58||best.score>=77||n.length<9)return null;
+ if(runnerUp&&best.score-runnerUp.score<12)return null;
+ const questions=(best.entry.q||[]).filter(x=>x.length<=85);
+ const prompt=questions.find(x=>/^(?:onde|o que|qual|como|quem|me conte|conte|por que)/i.test(x))||questions[0];
+ if(!prompt)return null;
+ // Exige coincidência real do tema, não de apenas conectores de fala.
+ if(!meaningfulTokens(query).some(w=>new Set(meaningfulTokens(prompt)).has(w)))return null;
+ pendingSuggestion={entry:best.entry,until:Date.now()+35000,original:query};
+ return {text:'Acho que entendi parte da pergunta. Você quis saber: '+prompt.replace(/[?.!]+$/,'')+'? Se for isso, diga sim. Senão, diga não e tente outra frase.',kind:'confirm'};
+}
+function tryResolveConfirmation(query){
+ if(!pendingSuggestion)return null;
+ if(Date.now()>pendingSuggestion.until){pendingSuggestion=null;return null;}
+ const n=cleanCommand(query).replace(/^(?:lia |entao |bom )+/, '').trim();
+ if(/^(?:sim|isso|isso mesmo|correto|exatamente|sim e isso|pode responder|pode|afirmativo)$/.test(n)){
+  const entry=pendingSuggestion.entry;pendingSuggestion=null;
+  const answer=chooseGroupAnswer(entry);
+  rememberConversation(answer,entry.direcao||null,entry);
+  return {text:answer,direction:entry.direcao||null,entry,kind:'confirmed'};
+ }
+ if(/^(?:nao|nao e isso|negativo|errado|nenhuma dessas|outro assunto)$/.test(n)){
+  pendingSuggestion=null;
+  return {text:'Tudo bem! Pode perguntar de outra forma, mencionando o local ou assunto principal.',kind:'confirm-no'};
+ }
+ pendingSuggestion=null;return null;
+}
+
 const STOPWORDS=new Set(['lia','por','favor','me','diz','meu','minha','poderia','pode','voce','você']);
 function cleanCommand(s){return normalize(s).split(' ').filter(w=>!STOPWORDS.has(w)).join(' ')}
 function textForSpeech(text){return String(text).replace(/\bFAZESP\b/gi,'Fazéspe')}
+const CONTEXT_MEMORY_MS=3*60*1000;
 function rememberConversation(text,direction,entry){
  if(!entry)return;
- const str=(entry.q||[]).join(' ').toLowerCase();
- let topic=null;
- if(/audit[oó]rio/.test(str))topic='auditorio';
- else if(/banheiro|sanit[aá]rio/.test(str))topic='banheiro';
- else if(/sala|171|178/.test(str))topic='sala';
- lastConversation={text,direction,topic,time:Date.now()};
+ const all=(entry.q||[]).map(canonicalWords).join(' ');
+ let topic=null,subject=null;
+ const place=normalize(direction?.local||'');
+ if(/auditorio/.test(all)||/auditorio/.test(place)){
+  topic='auditorio';subject=/pequeno/.test(place)?'pequeno':/grande/.test(place)?'grande':null;
+ }else if(/banheiro|sanitario|toalete/.test(all)||/banheiro/.test(place)){
+  topic='banheiro';subject=/feminino/.test(place)?'feminino':/masculino/.test(place)?'masculino':null;
+ }else if(/\bcuriosidade\b|voce sabia/.test(all))topic='curiosidade';
+ else if(/\b(?:icms|ipva|itcmd|imposto|tributo|educacao fiscal|nota fiscal)\b/.test(all))topic='fiscal';
+ else if(/\bfazesp\b/.test(all))topic='fazesp';
+ else if(/\bsala\b/.test(all))topic='sala';
+ lastConversation={text,direction,topic,subject,time:Date.now()};
+ lastIntent=topic||'normal';
 }
 function contextualQuestion(q){
  const n=cleanCommand(q);
- if(!lastConversation||Date.now()-lastConversation.time>90000)return q;
- if(lastConversation.topic==='auditório'||lastConversation.topic==='auditorio'){
-  if(/^(e )?(o )?pequeno( auditorio)?$|^(e )?(o )?auditorio pequeno$/.test(n))return 'onde fica o pequeno auditorio';
-  if(/^(e )?(o )?grande( auditorio)?$|^(e )?(o )?auditorio grande$/.test(n))return 'onde fica o grande auditorio';
+ if(!lastConversation||Date.now()-lastConversation.time>CONTEXT_MEMORY_MS)return q;
+ const topic=lastConversation.topic;
+ if(topic==='auditorio'){
+  if(/^(?:(?:e|mas|onde fica)\s+)?(?:o\s+)?pequeno(?:\s+auditorio)?$|^(?:e\s+)?(?:o\s+)?auditorio pequeno$/.test(n))return 'onde fica o pequeno auditorio';
+  if(/^(?:(?:e|mas|onde fica)\s+)?(?:o\s+)?grande(?:\s+auditorio)?$|^(?:e\s+)?(?:o\s+)?auditorio grande$/.test(n))return 'onde fica o grande auditorio';
+  if(/^(e\s+)?o\s+outro(?:\s+auditorio)?$/.test(n)&&lastConversation.subject)return 'onde fica o '+(lastConversation.subject==='grande'?'pequeno':'grande')+' auditorio';
  }
- if(lastConversation.topic==='banheiro'){
-  if(/^(e )?(o )?feminino$/.test(n))return 'onde fica o banheiro feminino';
-  if(/^(e )?(o )?masculino$/.test(n))return 'onde fica o banheiro masculino';
+ if(topic==='banheiro'){
+  if(/^(?:(?:e|mas|onde fica)\s+)?(?:o\s+|a\s+)?(?:banheiro\s+)?(?:feminino|das mulheres|de mulheres)$/.test(n))return 'onde fica o banheiro feminino';
+  if(/^(?:(?:e|mas|onde fica)\s+)?(?:o\s+|a\s+)?(?:banheiro\s+)?(?:masculino|dos homens|de homens)$/.test(n))return 'onde fica o banheiro masculino';
+  if(/^(?:e\s+)?(?:o\s+)?outro(?:\s+banheiro)?$/.test(n)&&lastConversation.subject)return 'onde fica o banheiro '+(lastConversation.subject==='masculino'?'feminino':'masculino');
  }
+ if(topic==='curiosidade' && /^(?:mais uma|outra|me conta outra|conte outra|manda outra|outra curiosidade|mais uma curiosidade)$/.test(n))return 'me conte uma curiosidade sobre a secretaria da fazenda';
+ if(topic==='fazesp' && /^(?:explique melhor|e a educacao fiscal|o que ela faz|para que serve|e a escola|qual a importancia dela)$/.test(n))return 'qual e a funcao da fazesp';
+ if(topic==='fiscal' && /^(?:e o |e sobre o |e a |e sobre a )?(?:ipva|icms|itcmd)$/.test(n)){const tax=n.match(/(?:ipva|icms|itcmd)/)[0];return 'o que e '+tax;}
+ if(topic==='fiscal' && /^(?:e a nota fiscal|nota fiscal|e a cidadania fiscal)$/.test(n))return 'o que e nota fiscal paulista';
+ if(topic==='sala' && /^(?:como chego la|qual o caminho|onde e isso|me mostra a direcao)$/.test(n) && lastConversation.direction){return 'onde fica '+lastConversation.direction.local;}
+ if(topic==='banheiro' && /^(?:e o outro|e o outro banheiro|o outro|o contrario)$/.test(n)&&lastConversation.subject)return 'onde fica o banheiro '+(lastConversation.subject==='masculino'?'feminino':'masculino');
+ if(topic==='auditorio' && /^(?:e o outro|outro auditorio|o outro)$/.test(n)&&lastConversation.subject)return 'onde fica o '+(lastConversation.subject==='grande'?'pequeno':'grande')+' auditorio';
  return q;
 }
 function specialCommand(q){
@@ -1883,6 +2096,10 @@ function localTimeAnswer(normalizedQuestion){
  let n=normalize(normalizedQuestion);
  n=n.replace(/^(?:(?:oi|ola|bom dia|boa tarde|boa noite|lia|ei lia|por favor|me diz|me diga|me fala|me informe|pode me dizer|poderia me dizer|voce sabe|sabe me dizer|gostaria de saber|me conta|diga|informe)\s+)*/,'')
   .replace(/\s+(?:(?:por favor|lia|agora mesmo|pra mim|para mim))$/,'').trim();
+ // Respostas dinâmicas para data e dia da semana, sem depender de frases estáticas.
+ if(/\b(?:qual a data de hoje|que dia e hoje|hoje e que dia|data de hoje|dia da semana|qual e a data|estamos em que dia)\b/.test(n) && !/\b(?:evento|aula|curso|palestra|reuniao)\b/.test(n)){
+  const date=new Date();return {text:'Hoje é '+date.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+', conforme o relógio deste computador.',kind:'clock',visual:{type:'clock',icon:'clock',heading:'DATA DE HOJE',primary:date.toLocaleDateString('pt-BR'),detail:date.toLocaleDateString('pt-BR',{weekday:'long'}),extra:'Relógio do computador'}};
+ }
  // Não confundir com horário de aulas, reuniões, eventos ou funcionamento.
  if(/\b(curso|cursos|aula|aulas|evento|eventos|palestra|palestras|reuniao|reunioes|audit[oó]rio|atendimento|abre|fecha|comeca|termina|duracao)\b/.test(n))return null;
  const patterns=[
@@ -1965,6 +2182,134 @@ async function weatherAnswer(intent){
   return {text:'Não consegui consultar a previsão do tempo neste momento. Minha consulta meteorológica depende de uma conexão com a internet. Tente novamente daqui a pouco.',visual:null};
  }
 }
+// Piadas: reconhece pedidos naturais e continuacoes curtas; roda todas as
+// respostas cadastradas sem repetir a mesma ate terminar o ciclo.
+let jokeBag=[],lastJokeText='',lastJokeAt=0;
+function jokeAnswer(query){
+ const n=cleanCommand(query);
+ const isJoke=/\b(?:piada|piadas|piadinha|piadinhas)\b/.test(n);
+ const followUp=lastIntent==='joke' && lastJokeText && Date.now()-lastJokeAt<120000 &&
+   /^(?:outra|mais uma|uma diferente|conta outra|conte outra|manda outra|quero outra|mais uma por favor)$/.test(n);
+ // Respeita as piadas especificas de escola e tributos e elogios sobre piadas.
+ if(isJoke && /\b(?:escola|professor|professora|aluno|aluna|estudante|estudo|aprendizado|tributo|tributos|imposto|impostos|contador|fazenda|gostei|engracado|engracada|boa foi|foi boa|explica|significa)\b/.test(n))return null;
+ const request=isJoke &&
+  (/\b(?:conte|conta|contar|diga|diz|fale|fala|manda|solta|faz|faca|quero|ouvir|outra|mais|diferente|nova|sabe|conhece|tem|pode)\b/.test(n)||
+   /^(?:uma )?(?:piada|piadas|piadinha|piadinhas)(?: por favor)?$/.test(n));
+ if(!request&&!followUp)return null;
+ const referenceTriggers=new Set(['conte uma piada','conte outra piada','conte mais uma piada nova']);
+ const pool=[];
+ const unique=new Set();
+ for(const entry of entries){
+  if(!entry.q.some(q=>referenceTriggers.has(normalize(q))))continue;
+  for(const answer of (Array.isArray(entry.a)?entry.a:[entry.a])){
+   if(typeof answer!=='string'||!answer.trim())continue;
+   const key=normalize(answer);
+   if(unique.has(key))continue;
+   unique.add(key);pool.push(answer);
+  }
+ }
+ if(!pool.length)return null;
+ // Embaralha uma bolsa completa e consome uma vez cada piada.
+ if(!jokeBag.length || jokeBag.some(a=>!unique.has(normalize(a)))){
+  jokeBag=pool.slice();
+  for(let i=jokeBag.length-1;i>0;i--){
+   const j=Math.floor(Math.random()*(i+1));
+   [jokeBag[i],jokeBag[j]]=[jokeBag[j],jokeBag[i]];
+  }
+ }
+ if(jokeBag.length>1 && jokeBag[jokeBag.length-1]===lastJokeText){
+  const pos=jokeBag.findIndex(a=>a!==lastJokeText);
+  if(pos>=0)[jokeBag[pos],jokeBag[jokeBag.length-1]]=[jokeBag[jokeBag.length-1],jokeBag[pos]];
+ }
+ const answer=jokeBag.pop();
+ lastJokeText=answer;lastJokeAt=Date.now();lastIntent='joke';
+ return {text:answer,direction:null,kind:'joke'};
+}
+
+
+/* LIA 7.9 — quiz local, com respostas de educação fiscal verificadas
+ * junto à Secretaria da Fazenda e Planejamento de São Paulo.
+ * Não grava vozes, nomes, pontuações ou respostas no navegador.
+ * Comandos por voz: iniciar quiz, 1/2/3, primeira/segunda/terceira,
+ * repetir, pular, cancelar e encerrar quiz. */
+const QUIZ_QUESTIONS=[
+ {q:'Qual destes impostos é estadual?',choices:['IPTU','IPVA','ISS'],correct:1,why:'O IPVA é um imposto estadual sobre a propriedade de veículos automotores.'},
+ {q:'Qual tributo está relacionado a operações com mercadorias e alguns serviços?',choices:['ICMS','ITCMD','IPVA'],correct:0,why:'O ICMS se relaciona à circulação de mercadorias e a determinados serviços.'},
+ {q:'Qual imposto está relacionado à herança ou doação de bens?',choices:['IPVA','ITCMD','ICMS'],correct:1,why:'O ITCMD está ligado à transmissão de bens ou direitos por herança ou doação.'},
+ {q:'Qual é um objetivo da educação fiscal?',choices:['Esconder informações sobre tributos','Ajudar o cidadão a entender tributos e recursos públicos','Impedir perguntas sobre orçamento'],correct:1,why:'A educação fiscal incentiva a compreensão dos tributos e o acompanhamento da aplicação dos recursos públicos.'},
+ {q:'A Secretaria da Fazenda e Planejamento de São Paulo atua em quais temas?',choices:['Somente arrecadação de impostos','Somente construção de escolas','Tributos, finanças e planejamento orçamentário'],correct:2,why:'A Sefaz-SP atua na área tributária, financeira e no planejamento e controle do orçamento.'},
+ {q:'Qual atitude contribui para a cidadania fiscal no momento de uma compra?',choices:['Pedir nota fiscal','Pedir uma compra sem registro','Ignorar o comprovante fiscal'],correct:0,why:'Pedir a nota fiscal contribui para o registro correto de operações e a cidadania fiscal.'},
+ {q:'O que significa transparência nas contas públicas?',choices:['Restringir todas as informações aos gestores','Tornar informações públicas acessíveis para acompanhamento','Esconder receitas e despesas'],correct:1,why:'A transparência permite que a sociedade acompanhe informações sobre a gestão dos recursos públicos.'},
+ {q:'Qual é a missão educativa da FAZESP?',choices:['Emitir documentos de identificação','Formar servidores e contribuir para a educação fiscal','Administrar consultas médicas'],correct:1,why:'A FAZESP atua na formação e capacitação e contribui para a educação fiscal da sociedade.'},
+ {q:'O programa paulista Nos Conformes estimula qual prática?',choices:['A conformidade tributária e a confiança com contribuintes','A eliminação de todas as obrigações fiscais','A cobrança de ingresso para serviços públicos'],correct:0,why:'O Nos Conformes incentiva boas práticas e um ambiente de confiança entre a Sefaz-SP e contribuintes.'},
+ {q:'Qual é uma finalidade do orçamento público?',choices:['Organizar receitas e despesas da administração pública','Substituir todos os tributos por doações','Eliminar o planejamento do governo'],correct:0,why:'O orçamento organiza receitas, despesas e prioridades dentro das regras aplicáveis.'},
+ {q:'Qual alternativa explica melhor o termo tributo?',choices:['É sinônimo exclusivo de IPVA','É uma categoria mais ampla, que inclui impostos','É o nome de apenas uma taxa municipal'],correct:1,why:'Os impostos são espécies de tributos, assim como taxas e outras modalidades previstas em lei.'},
+ {q:'Qual área da Sefaz-SP está ligada à conscientização sobre tributos e cidadania?',choices:['Centro de Educação Fiscal','Apenas controle de prédios','Somente atendimento de veículos'],correct:0,why:'O Centro de Educação Fiscal coordena ações de educação fiscal no estado.'},
+ {q:'Qual é um exemplo de atitude de participação cidadã?',choices:['Acompanhar informações sobre aplicação dos recursos públicos','Evitar qualquer consulta a dados do governo','Ignorar a nota fiscal em compras'],correct:0,why:'Acompanhar os recursos públicos é uma das atitudes incentivadas pela educação fiscal.'}
+];
+let quizState=null;
+function quizPrompt(){
+ const current=quizState?.questions[quizState.index];
+ if(!current)return null;
+ return 'Pergunta '+(quizState.index+1)+' de '+quizState.questions.length+': '+current.q+' Primeira opção: '+current.choices[0]+'. Segunda opção: '+current.choices[1]+'. Terceira opção: '+current.choices[2]+'. Qual você escolhe?';
+}
+function quizStart(){
+ // Rodadas curtas: dez questões sem repetição, começando em ponto variável.
+ const shuffled=QUIZ_QUESTIONS.slice();
+ for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];}
+ quizState={questions:shuffled.slice(0,10),index:0,score:0,updatedAt:Date.now()};
+ lastIntent='quiz';
+ document.querySelector('.lia-dialogue')?.setAttribute('data-quiz','active');
+ return {text:'Vamos jogar! Você terá dez perguntas sobre educação fiscal. Responda primeira, segunda ou terceira opção. Também pode dizer repetir, pular ou encerrar quiz. '+quizPrompt(),direction:null,kind:'quiz'};
+}
+function quizStop(message='Quiz encerrado. Quando quiser jogar de novo, diga começar quiz.'){
+ quizState=null;lastIntent='normal';
+ document.querySelector('.lia-dialogue')?.removeAttribute('data-quiz');
+ return {text:message,direction:null,kind:'quiz'};
+}
+function quizOption(n,question){
+ // Aceita uma opção isolada, ordinal falado ou texto exato da alternativa.
+ let v=n.replace(/^(?:eu\s+)?(?:acho que|acredito que|a resposta e|resposta e|vou de|eu escolho|escolho|marco|eu vou de)\s+/,'').trim();
+ v=v.replace(/^(?:a\s+)?(?:opcao|alternativa|resposta|letra|numero)\s+/,'').trim();
+ v=v.replace(/\s+(?:opcao|alternativa)$/,'').replace(/^(?:e\s+)?(?:a\s+)?(?=(?:primeira|segunda|terceira)\b)/,'').trim();
+ if(/^(?:1|um|uma|primeira|primeiro|a|opcao um|numero um)$/.test(v))return 0;
+ if(/^(?:2|dois|duas|segunda|segundo|b|opcao dois|numero dois)$/.test(v))return 1;
+ if(/^(?:3|tres|terceira|terceiro|c|opcao tres|numero tres)$/.test(v))return 2;
+ const exact=question.choices.findIndex(c=>normalize(c)===v);
+ return exact>=0?exact:null;
+}
+function quizHandle(q){
+ const n=cleanCommand(q);
+ const starts=/\bquiz\b|\bquizz\b|\bjogo de perguntas\b|\bteste de educacao fiscal\b|\bverdadeiro ou falso\b|\bdesafio de educacao fiscal\b/.test(n);
+ const cancel=/^(?:encerrar|cancelar|parar|sair|desistir|chega|encerra|terminar)(?:\s+(?:o\s+)?(?:quiz|jogo|desafio))?$/.test(n);
+ const repeat=/^(?:repete|repita|repete a pergunta|repita a pergunta|fala de novo|repetir|novamente|qual era a pergunta|quais sao as opcoes|repete as opcoes)$/.test(n);
+ const skip=/^(?:pula|pular|pule|proxima|proxima pergunta|nao sei|passo|pular pergunta)$/.test(n);
+ if(cancel&&quizState)return quizStop();
+ if(starts && (/(?:come|inici|faz|jog|vamos|quero|cria|faca|manda|iniciar|novo|recomec)/.test(n)||n==='quiz'||n==='quiz de educacao fiscal'||!quizState))return quizStart();
+ if(!quizState)return null;
+ if(Date.now()-quizState.updatedAt>4*60*1000){return quizStop('Nosso quiz terminou por inatividade. Quando quiser, diga começar quiz para jogar outra vez.');}
+ quizState.updatedAt=Date.now();
+ if(repeat)return {text:quizPrompt(),direction:null,kind:'quiz'};
+ const current=quizState.questions[quizState.index];
+ let selected=skip?null:quizOption(n,current);
+ if(!skip&&selected===null){
+  // Uma pergunta de outro assunto encerra o quiz, sem bloquear a assistência.
+  if(/\b(?:onde|banheiro|auditorio|sala|horas|horario|clima|temperatura|chuva|fazesp|fasesp|piada|tchau|bom dia|boa tarde|boa noite)\b/.test(n)&&!/(?:opcao|alternativa|resposta)/.test(n)){
+   quizStop();return null;
+  }
+  return {text:'Não entendi qual alternativa você escolheu. Responda primeira, segunda ou terceira opção. '+quizPrompt(),direction:null,kind:'quiz'};
+ }
+ const correct=selected!==null&&selected===current.correct;
+ if(correct)quizState.score++;
+ const verdict=skip?'Vamos pular esta.':correct?'Resposta correta!':'Ainda não. A resposta correta era a '+['primeira','segunda','terceira'][current.correct]+' opção: '+current.choices[current.correct]+'.';
+ const explanation=current.why;
+ quizState.index++;
+ if(quizState.index>=quizState.questions.length){
+  const score=quizState.score,total=quizState.questions.length;
+  return quizStop(verdict+' '+explanation+' Você concluiu o quiz com '+score+' acertos em '+total+' perguntas. Parabéns por participar! Para jogar novamente, diga começar quiz.');
+ }
+ return {text:verdict+' '+explanation+' Vamos à próxima. '+quizPrompt(),direction:null,kind:'quiz'};
+}
 function findAnswer(query){
  const n=canonicalWords(query);
  const clockAnswer=localTimeAnswer(n);
@@ -1974,47 +2319,39 @@ function findAnswer(query){
    ( /\b(?:o que e|que e|o que significa|qual e|me explica|explique|fale sobre|me fale sobre|conte sobre|me conte sobre|apresente|conhecer|significa)\b/.test(n) || /^(?:fazesp|lia o que e a fazesp)$/.test(n)) &&
    !/\b(?:curso|banheiro|audit[oó]rio|sala|horario|inscri|certific|nome da lia|a lia)\b/.test(n);
  const reservaIntent=/\b(?:reserva|reservar|reservo|agendar|agendamento|alugar|locacao|emprestar|emprestimo)\b/.test(n)&&/\b(?:espaco|sala|auditorio|coworking|estudio|plenario|biblioteca|local|ambiente|evento)\b/.test(n);
- if(reservaIntent){const e=entries.find(item=>item.q.some(q=>normalize(q)==='reserva de espaco'));if(e){const t=Array.isArray(e.a)?e.a:[e.a];let i=Math.floor(Math.random()*t.length),p=lastResponseIndexByGroup.get(e);if(t.length>1&&i===p)i=(i+1)%t.length;lastResponseIndexByGroup.set(e,i);const out={text:t[i],direction:e.direcao||null,entry:e};rememberConversation(out.text,out.direction,e);return out}}
+ if(reservaIntent){const e=entries.find(item=>item.q.some(q=>normalize(q)==='reserva de espaco'));if(e){const chosen=chooseGroupAnswer(e);const out={text:chosen,direction:e.direcao||null,entry:e};rememberConversation(out.text,out.direction,e);return out}}
  if(institutionIntent){
    const e=entries.find(item=>item.q.some(q=>normalize(q)==='o que e a fazesp'));
-   if(e){const a=e.a; const texts=Array.isArray(a)?a:[a];
-     let i=Math.floor(Math.random()*texts.length),prev=lastResponseIndexByGroup.get(e);
-     if(texts.length>1&&i===prev)i=(i+1)%texts.length;
-     lastResponseIndexByGroup.set(e,i);
-     return {text:texts[i],direction:null,entry:e};}
+   if(e){const chosen=chooseGroupAnswer(e);rememberConversation(chosen,null,e);return {text:chosen,direction:null,entry:e};}
  }
  if(clockAnswer)return clockAnswer;
+ // Se o visitante pedir "mais uma piada", a intencao tem prioridade.
+ const joke=jokeAnswer(query);
+ if(joke)return joke;
  if(/(?:boas? vindas?|bem vindos?|receba|recepcione|cumprimente|saudacao|abertura)/.test(n)&&/(?:convidad|visitant|participante|publico|presentes|evento|todos)/.test(n)){
   const welcome=entries.find(e=>e.q.some(q=>normalize(q)==='lia de boas vindas aos convidados'));
-  if(welcome){const a=welcome.a;let i=Math.floor(Math.random()*a.length);let prev=lastResponseIndexByGroup.get(welcome);if(a.length>1&&i===prev)i=(i+1)%a.length;lastResponseIndexByGroup.set(welcome,i);return {text:a[i],direction:null,entry:welcome}}
+  if(welcome){return {text:chooseGroupAnswer(welcome),direction:null,entry:welcome}}
  }
  const command=specialCommand(query);
  if(command)return command;
  const resolved=contextualQuestion(query);
- let best={score:0,entry:null},second={score:0,entry:null};
- for(const item of searchIndex){
-  const e=item.entry,q=item.q;
-  const s=score(resolved,q,item);
-  if(s>best.score){if(e!==best.entry)second=best;best={score:s,entry:e}}
-  else if(e!==best.entry&&s>second.score)second={score:s,entry:e};
+ // Sala desconhecida: não inventar rota ou direção de um ambiente não cadastrado.
+ const namedRoom=canonicalWords(resolved).match(/\bsala\s+(?:numero\s+)?(\d{3,4})\b/);
+ if(namedRoom){
+  const number=namedRoom[1];
+  const knownRoom=entries.some(e=>canonicalWords(e.direcao?.local||'')==='sala '+number);
+  if(!knownRoom)return {text:'Ainda não tenho a localização da sala '+number+' cadastrada. Para evitar indicar um caminho errado, confirme com a equipe da recepção.',kind:'unknown-room'};
  }
- if(best.score<68||!best.entry)return null;
+ const ranking=rankedMatches(resolved,3);
+ const best=ranking[0]||{score:0,entry:null};
+ const second=ranking[1]||{score:0,entry:null};
+ if(best.score<72||!best.entry)return suggestConfirmation(resolved,best,second);
  // Só solicitar esclarecimento quando as duas respostas forem distintas e próximas.
  if(second.entry&&second.entry!==best.entry&&second.score>=69&&best.score-second.score<=3&&best.score<95){
   const a=(best.entry.q||[]).join(' '),b=(second.entry.q||[]).join(' ');
   if(/audit[oó]rio/i.test(a+b)){pendingClarification='auditorio';return {text:'Você procura o Grande Auditório ou o Pequeno Auditório?',direction:null,kind:'clarify'}}
  }
- const a=best.entry.a;
- let chosen;
- if(!Array.isArray(a))chosen=a;
- else {
-  if(!a.length)return null;
-  let i=Math.floor(Math.random()*a.length);
-  const prev=lastResponseIndexByGroup.get(best.entry);
-  if(a.length>1&&prev===i)i=(i+1)%a.length;
-  lastResponseIndexByGroup.set(best.entry,i);
-  chosen=a[i];
- }
+ const chosen=chooseGroupAnswer(best.entry);
  const out={text:chosen,direction:best.entry.direcao||null,entry:best.entry};
  rememberConversation(out.text,out.direction,best.entry);
  return out;
@@ -2048,20 +2385,33 @@ function availablePtVoices(){return speechSynthesis.getVoices().filter(v=>/^pt(-
 function voiceScore(v){let score=/^pt-BR$/i.test(v.lang)?100:25;if(femininePatterns.test(v.name))score+=60;if(masculinePatterns.test(v.name))score-=100;return score}
 function refreshVoices(){if(tv||!('speechSynthesis' in window))return;const sel=$('voiceSelect');if(!sel)return;const vv=availablePtVoices().sort((a,b)=>voiceScore(b)-voiceScore(a));const remembered=safeGet('lia.voice')||'';sel.replaceChildren();if(!vv.length){sel.add(new Option('Nenhuma voz em português disponível',''));$('voiceNotice').textContent='Instale uma voz de português (Brasil) em Configurações > Hora e idioma > Fala / Vozes do Windows.';return}for(const v of vv)sel.add(new Option(v.name+' · '+v.lang,v.voiceURI));const chosen=vv.find(v=>v.voiceURI===remembered)||vv.find(v=>femininePatterns.test(v.name)&&!masculinePatterns.test(v.name))||vv[0];sel.value=chosen.voiceURI;if(!remembered)safeSet('lia.voice',chosen.voiceURI);$('voiceNotice').textContent=femininePatterns.test(chosen.name)?'Voz feminina selecionada. Clique em Testar voz para ouvir.':'Não foi possível identificar automaticamente uma voz feminina. Selecione uma voz feminina no menu ou instale uma voz no Windows.';}
 function queueRestart(ms=450){
- clearTimeout(restartTimer);
- if(!listening||answerPending||utterance||(window.speechSynthesis?.speaking||false)||recognitionActive||recognitionStarting)return;
- restartTimer=setTimeout(()=>startRecognition(),ms);
+ clearTimeout(restartTimer);restartTimer=null;
+ if(tv||!listening||answerPending||utterance)return;
+ restartTimer=setTimeout(()=>{
+  restartTimer=null;
+  if(!listening||answerPending||utterance)return;
+  // Algumas vozes do Windows ficam marcadas como "speaking" mesmo após onend.
+  cleanupStaleVoice();
+  if(window.speechSynthesis?.speaking){queueRestart(700);return;}
+  if(recognitionStarting){
+   if(recognitionStartAt&&Date.now()-recognitionStartAt>MIC_START_TIMEOUT_MS)recycleRecognition('inicialização sem retorno');
+   else queueRestart(650);
+   return;
+  }
+  if(recognitionActive)return;
+  startRecognition();
+ },Math.max(180,ms));
 }
 function say(text,direction=null,visual=null){
  clearDirection();
  if(visual)drawInfo(visual);else clearInfo();
  if(direction){drawDirection(direction);send({kind:'direction',direction,step:0})}
  lastSpokenAnswer=text;
- answerPending=true;
+ answerPending=true;answerPendingAt=Date.now();
  clearTimeout(restartTimer);
- if(recognitionActive||recognitionStarting){try{recognition.stop()}catch{try{recognition.abort()}catch{}}}
+ if(recognitionActive||recognitionStarting)endSpeechRecognition();
  if(!('speechSynthesis' in window)){
-  answerPending=false;show('idle','Resposta exibida',text);queueRestart();return;
+  answerPending=false;answerPendingAt=0;lastSpeechFinishedAt=Date.now();show('idle','Resposta exibida',text);queueRestart();return;
  }
  try{speechSynthesis.cancel()}catch(e){console.warn('[LIA] Erro ao limpar voz anterior:',e)}
  clearTimeout(voiceSafetyTimer);voiceStartedAt=Date.now();
@@ -2069,7 +2419,7 @@ function say(text,direction=null,visual=null){
  try{u=new SpeechSynthesisUtterance(textForSpeech(text));utterance=u}
  catch(e){
   console.warn('[LIA] Voz não pôde ser preparada:',e);
-  utterance=null;answerPending=false;
+  utterance=null;answerPending=false;answerPendingAt=0;lastSpeechFinishedAt=Date.now();
   show(listening?'listening':'idle','Resposta exibida (sem áudio)',text);
   if(!tv)$('msg').textContent='A resposta apareceu na tela, mas a voz do navegador não foi iniciada. Verifique o áudio do Windows e a voz escolhida.';
   queueRestart(450);return;
@@ -2082,15 +2432,16 @@ function say(text,direction=null,visual=null){
  u.onstart=()=>show('speaking','Respondendo...',text);
  const finished=()=>{
   if(utterance!==u)return;
-  clearTimeout(voiceSafetyTimer);utterance=null;answerPending=false;clearDirection();
+  clearTimeout(voiceSafetyTimer);utterance=null;answerPending=false;answerPendingAt=0;
+  lastSpeechFinishedAt=Date.now();clearDirection();
   show(listening?'listening':'idle',listening?'Retomando escuta...':'Aguardando sua pergunta',text);
   scheduleInfoClear();
-  queueRestart(350);
+  queueRestart(700);
  };
  u.onend=finished;u.onerror=finished;
   try{speechSynthesis.speak(u)}catch(e){
    console.warn('[LIA] Falha ao falar, resposta continua na tela:',e);
-   clearTimeout(voiceSafetyTimer);utterance=null;answerPending=false;
+   clearTimeout(voiceSafetyTimer);utterance=null;answerPending=false;answerPendingAt=0;lastSpeechFinishedAt=Date.now();
    show(listening?'listening':'idle','Resposta exibida (sem áudio)',text);
    if(!tv)$('msg').textContent='A voz não iniciou. A LIA continua respondendo por legenda e tentando ouvir novas perguntas.';
    queueRestart(450);return;
@@ -2100,7 +2451,7 @@ function say(text,direction=null,visual=null){
 }
 const UNKNOWN_MAX=15;
 const unknownRecords=[]; // Memória temporária: reinicia ao atualizar a página.
-const UNKNOWN_REPLIES=['Essa eu ainda não sei, sou estagiária novata! Pode perguntar de outro jeito?','Ainda não aprendi isso, mas anotei para a equipe me ensinar. Outra pergunta?','Hmm, essa me pegou! Sou novata na FAZESP. Quer tentar outra pergunta?'];
+const UNKNOWN_REPLIES=['Não encontrei uma resposta segura para isso. Pode repetir usando o nome do local ou do assunto?','Ainda não tenho essa informação cadastrada. Tente uma pergunta mais curta ou procure a equipe de recepção.','Não consegui relacionar sua pergunta ao meu banco. Você pode perguntar sobre a FAZESP, direções, educação fiscal ou iniciar um quiz.'];
 const UNKNOWN_REPLY=UNKNOWN_REPLIES[0];
 function readUnknown(){return unknownRecords.slice()}
 function updateUnknownInfo(){const el=$('unknownInfo');if(el){el.textContent=unknownRecords.length?'Perguntas sem resposta registradas nesta sessão. Você pode exportá-las antes de atualizar a página.':'Nenhuma pergunta sem resposta registrada nesta sessão.'}}
@@ -2144,14 +2495,18 @@ function processQuestion(q){
  q=String(q||'').trim();
  if(!q||duplicateRecently(q)){
   // Retoma a escuta se o reconhecimento já foi interrompido.
-  answerPending=false;queueRestart(250);return;
+  answerPending=false;answerPendingAt=0;queueRestart(500);return;
  }
  try{
  clearInfo();diagnosticState.lastQuestion=new Date();updateDiagnostics();show('idle','Pergunta recebida',q);
+ const confirmed=tryResolveConfirmation(q);
+ if(confirmed){say(confirmed.text,confirmed.direction||null,null);return;}
+ const quizReply=quizHandle(q);
+ if(quizReply){say(quizReply.text,quizReply.direction||null,null);return;}
  const weather=weatherIntent(q);
  if(weather){
-  answerPending=true;
-  if(recognitionActive||recognitionStarting){try{recognition.stop()}catch{try{recognition.abort()}catch{}}}
+  answerPending=true;answerPendingAt=Date.now();
+  if(recognitionActive||recognitionStarting)endSpeechRecognition();
   show('idle','Consultando o tempo...','Verificando a previsão de São Paulo');
   weatherAnswer(weather).then(result=>say(result.text,null,result.visual)).catch(()=>say('Não consegui consultar o tempo agora.'));
   return;
@@ -2164,23 +2519,35 @@ function processQuestion(q){
  if(answer===null){trackUnknown(q);$('robot').classList.add('confused');setTimeout(()=>$('robot').classList.remove('confused'),2000);say(UNKNOWN_REPLIES[Math.floor(Math.random()*UNKNOWN_REPLIES.length)]) }else {if(/bom dia|boa tarde|boa noite|obrigad|ol[aá]/i.test(q)){$('robot').classList.add('happy');setTimeout(()=>$('robot').classList.remove('happy'),1600)}say(answer.text,answer.direction,answer.visual||null);}
  }catch(e){
   console.error('[LIA] Falha ao processar pergunta:',e);
-  utterance=null;answerPending=false;
+  utterance=null;answerPending=false;answerPendingAt=0;lastSpeechFinishedAt=Date.now();
   show(listening?'listening':'idle','Não consegui concluir a resposta','Pode repetir a pergunta?');
   if(!tv)$('msg').textContent='Ocorreu uma falha ao responder: '+(e?.message||'erro inesperado');
   queueRestart(500);
  }
 }
 function startRecognition(){
- if(!recognition||!listening||recognitionActive||recognitionStarting||answerPending||utterance||(window.speechSynthesis?.speaking||false))return;
- clearTimeout(restartTimer);
+ if(tv||!listening||recognitionActive||recognitionStarting||answerPending||utterance)return;
+ cleanupStaleVoice();
+ if(window.speechSynthesis?.speaking){queueRestart(700);return;}
+ if(!recognition&&!setupRecognition())return;
+ clearTimeout(restartTimer);restartTimer=null;
  try{recognitionStarting=true;recognitionStartAt=Date.now();recognition.start()}
  catch(e){
-  recognitionStarting=false;retryDelay=Math.min(retryDelay*1.6,4000);
-  $('msg').textContent='Falha ao iniciar a escuta: '+e.message;
+  recognitionStarting=false;recognitionActive=false;recognitionStartAt=0;
+  retryDelay=Math.min(Math.max(650,retryDelay*1.65),9000);
+  $('msg').textContent='Falha ao iniciar a escuta: '+e.message+'. Tentando recuperar.';
   if(/permission|denied|not.allowed|security|gesture/i.test(String(e.message))){
    listening=false;micRecoveryVisible(true);
    show('idle','Ative o microfone','Clique em Ativar microfone para permitir a escuta.');
-  }else queueRestart(retryDelay);
+  }else{
+   // Se o serviço ainda estiver encerrando a sessão anterior, usa uma nova instância.
+   if(/already|started|state|busy|invalid/i.test(String(e.message))){
+    const old=recognition;recognition=null;
+    if(old){old.onstart=null;old.onresult=null;old.onerror=null;old.onend=null;try{old.abort()}catch{}}
+    recognitionEpoch++;setupRecognition();
+   }
+   queueRestart(retryDelay);
+  }
  }
 }
 function setupRecognition(){
@@ -2197,45 +2564,60 @@ function setupRecognition(){
   show('idle','Microfone não iniciado',info);
   micRecoveryVisible(true,info);return false;
  }
- recognition.lang='pt-BR';recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;
+ recognition.lang='pt-BR';recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=3;
+ const session=recognition,epoch=++recognitionEpoch;
+ const isCurrent=()=>recognition===session&&recognitionEpoch===epoch;
  recognition.onstart=()=>{
+  if(!isCurrent())return;
   lastRecognitionActivity=Date.now();recognitionStarting=false;recognitionActive=true;recognitionStartAt=0;retryDelay=450;
+  nextMicrophoneRefreshAt=Date.now()+MICROPHONE_REFRESH_MS;
   micRecoveryVisible(false);
   show('listening','Estou ouvindo...','Pode fazer sua pergunta');
  };
  recognition.onresult=e=>{
+  if(!isCurrent()||!listening)return;
   lastRecognitionActivity=Date.now();
   if(answerPending||utterance||window.speechSynthesis?.speaking)return;
   let preview='',latestFinal='';
   for(let i=e.resultIndex;i<e.results.length;i++){
-   const transcript=e.results[i][0].transcript;
+   const transcript=chooseTranscript(e.results[i]);
    if(e.results[i].isFinal)latestFinal=transcript;
    else preview+=transcript+' ';
   }
   if(preview.trim())show('listening','Estou ouvindo...',preview.trim());
   if(latestFinal.trim()&&!duplicateRecentlyPreview(latestFinal)){
-   answerPending=true;
-   // Interrompe o reconhecimento enquanto a LIA fala para evitar eco.
-   try{recognition.stop()}catch{}
+   answerPending=true;answerPendingAt=Date.now();
+   // Encerra a escuta antes de falar e desmarca imediatamente o estado ativo.
+   // Isso impede o sinalizador "ativo" de bloquear o próximo início.
+   endSpeechRecognition();
    processQuestion(latestFinal);
   }
  };
  recognition.onerror=e=>{
+  if(!isCurrent())return;
   lastRecognitionActivity=Date.now();
-  recognitionStarting=false;
+  recognitionStarting=false;recognitionActive=false;recognitionStartAt=0;
   const permanent=['not-allowed','service-not-allowed','audio-capture','language-not-supported'];
   if(permanent.includes(e.error)){
-   listening=false;answerPending=false;recognitionActive=false;clearTimeout(restartTimer);
+   listening=false;answerPending=false;answerPendingAt=0;recognitionActive=false;clearTimeout(restartTimer);
    const why=e.error==='audio-capture'?'Verifique se há microfone conectado e disponível.':'Autorize o microfone no Chrome ou Edge para este site.';
    const message='Microfone indisponível ('+e.error+'). '+why;
    show('idle','Microfone indisponível',why);
    micRecoveryVisible(true,message);
   }else if(e.error==='network'){
-   retryDelay=Math.min(Math.max(1800,retryDelay*2),20000);
-   $('msg').textContent='Falha de rede no reconhecimento de voz. Tentando recuperar automaticamente.';
+   retryDelay=Math.min(Math.max(2000,retryDelay*1.8),15000);
+   $('msg').textContent='O reconhecimento de voz perdeu a conexão. Recuperando automaticamente...';
+   queueRestart(retryDelay);
+  }else if(e.error==='no-speech'||e.error==='aborted'){
+   // Silêncio e interrupção programada não devem desligar o microfone.
+   if(listening&&!answerPending&&!utterance)queueRestart(750);
+  }else{
+   retryDelay=Math.min(Math.max(900,retryDelay*1.5),9000);
+   if(listening&&!answerPending&&!utterance)queueRestart(retryDelay);
   }
  };
  recognition.onend=()=>{
+  if(!isCurrent())return;
   lastRecognitionActivity=Date.now();
   recognitionActive=false;recognitionStarting=false;recognitionStartAt=0;
   // Alguns navegadores encerram a sessão sozinhos: reinício automático enquanto ativo.
@@ -2246,27 +2628,36 @@ function setupRecognition(){
 // Verificação periódica de segurança: evita ficar preso em "Preparando nova pergunta".
 // Executada somente no notebook, que é quem controla o microfone.
 if(!tv)setInterval(()=>{
- if(!listening||!recognition)return;
- if(utterance||answerPending)return;
- if(window.speechSynthesis?.speaking)return;
- // Recria a sessão a cada minuto para evitar falhas após longos períodos
- // de silêncio. Se uma pergunta ou resposta estiver em andamento, adia.
- if(Date.now()>=nextMicrophoneRefreshAt){
-  recycleRecognition('renovação periódica de 1 minuto');
+ if(!listening)return;
+ // Falhas assíncronas não podem prender para sempre o estado de processamento.
+ if(answerPending&&!utterance){
+  if(answerPendingAt&&Date.now()-answerPendingAt>MIC_BUSY_TIMEOUT_MS){
+   console.warn('[LIA] Resposta pendente por tempo excessivo; liberando escuta.');
+   answerPending=false;answerPendingAt=0;lastSpeechFinishedAt=Date.now();
+   show('listening','Estou ouvindo...','Pode repetir sua pergunta');
+   queueRestart(850);
+  }
   return;
  }
- // Se o navegador não disparar onstart nem onend, recria a sessão.
- if(recognitionStarting&&recognitionStartAt&&Date.now()-recognitionStartAt>6500){
+ if(utterance)return;
+ cleanupStaleVoice();
+ if(window.speechSynthesis?.speaking)return;
+ if(!recognition){setupRecognition();queueRestart(550);return;}
+ // Verifica PRIMEIRO sessões que não começaram; o refresh não pode mascarar um travamento.
+ if(recognitionStarting&&recognitionStartAt&&Date.now()-recognitionStartAt>MIC_START_TIMEOUT_MS){
   recycleRecognition('falha ao iniciar');return;
+ }
+ if(Date.now()>=nextMicrophoneRefreshAt){
+  recycleRecognition('renovação periódica de 1 minuto');return;
  }
  if(recognitionActive&&Date.now()-lastRecognitionActivity>IDLE_RECOGNITION_RESET_MS){
   recycleRecognition('silêncio prolongado');return;
  }
  if(!recognitionStarting&&!recognitionActive){
   show('listening','Retomando escuta...',$('subtitle').textContent);
-  queueRestart(250);
+  queueRestart(400);
  }
-},3500);
+},2500);
 if(!tv){
  const recoverAfterPause=()=>{
   if(!listening||answerPending||utterance)return;
@@ -2280,7 +2671,7 @@ if(!tv){
 if(!tv){if(location.protocol==='file:'){const banner=document.createElement('div');banner.style.cssText='background:#4b240f;color:#ffddb6;border:1px solid #e87c2a;border-radius:12px;padding:12px;margin:10px 0;font-size:14px';banner.textContent='⚠ Para usar a escuta contínua, publique o index.html no GitHub Pages e abra o endereço HTTPS; arquivos locais podem solicitar permissão repetidamente.';document.querySelector('.admin')?.prepend(banner);}
  try{refreshVoices()}catch(e){console.warn('[LIA] Vozes indisponíveis, reconhecimento continuará:',e)}
  if('speechSynthesis' in window)try{speechSynthesis.onvoiceschanged=()=>{try{refreshVoices()}catch(e){console.warn('[LIA] Falha ao atualizar vozes:',e)}}}catch{}
- $('voiceSelect').onchange=()=>{safeSet('lia.voice',$('voiceSelect').value);$('voiceNotice').textContent='Voz escolhida. Clique em Testar voz para ouvir.'};setupRecognition();$('start').onclick=()=>{if(location.protocol==='file:'){$('msg').textContent='Abra o endereço HTTPS publicado no GitHub Pages e autorize o microfone para este site.';alert('Para habilitar o microfone com permissão persistente, publique este index.html no GitHub Pages e abra o endereço HTTPS.');return;}if(!recognition){setupRecognition();if(!recognition)return}listening=true;micRecoveryVisible(false);nextMicrophoneRefreshAt=Date.now()+MICROPHONE_REFRESH_MS;retryDelay=450;$('msg').textContent='Escuta contínua ligada. A LIA volta a ouvir após responder. Conceda a permissão permanente do microfone ao endereço HTTPS publicado.';startRecognition()};$('liaMicRecover').onclick=()=>{$('start').click()};$('stop').onclick=()=>{micRecoveryVisible(false);clearDirection();clearInfo();listening=false;answerPending=false;recognitionStarting=false;clearTimeout(restartTimer);clearTimeout(voiceSafetyTimer);recognition?.abort();window.speechSynthesis?.cancel();utterance=null;show('idle','Microfone parado','Clique em Iniciar microfone no notebook')};$('openTv').onclick=()=>{const w=window.open(location.origin+location.pathname+'?tv=1','lia_tv');if(!w)$('msg').textContent='O navegador bloqueou a janela. Permita pop-ups ou abra o endereço com ?tv=1 em outra aba.'};$('testVoice').onclick=()=>say('Olá! Meu nome é '+assistantName+'. Estou pronta para responder perguntas.');$('exportUnknown').onclick=exportUnknown;$('clearUnknown').onclick=()=>{if(confirm('Apagar o histórico de perguntas sem resposta deste navegador? Esta ação não pode ser desfeita.')){unknownRecords.length=0;updateUnknownInfo()}};updateUnknownInfo();
+ $('voiceSelect').onchange=()=>{safeSet('lia.voice',$('voiceSelect').value);$('voiceNotice').textContent='Voz escolhida. Clique em Testar voz para ouvir.'};setupRecognition();$('start').onclick=()=>{if(location.protocol==='file:'){$('msg').textContent='Abra o endereço HTTPS publicado no GitHub Pages e autorize o microfone para este site.';alert('Para habilitar o microfone com permissão persistente, publique este index.html no GitHub Pages e abra o endereço HTTPS.');return;}if(!recognition){setupRecognition();if(!recognition)return}listening=true;micRecoveryVisible(false);nextMicrophoneRefreshAt=Date.now()+MICROPHONE_REFRESH_MS;retryDelay=450;$('msg').textContent='Escuta contínua ligada. A LIA volta a ouvir após responder. Conceda a permissão permanente do microfone ao endereço HTTPS publicado.';startRecognition()};$('liaMicRecover').onclick=()=>{$('start').click()};$('stop').onclick=()=>{micRecoveryVisible(false);clearDirection();clearInfo();listening=false;answerPending=false;answerPendingAt=0;recognitionActive=false;recognitionStarting=false;recognitionStartAt=0;clearTimeout(restartTimer);clearTimeout(voiceSafetyTimer);const old=recognition;recognition=null;recognitionEpoch++;if(old){old.onstart=null;old.onresult=null;old.onerror=null;old.onend=null;try{old.abort()}catch{}}window.speechSynthesis?.cancel();utterance=null;lastSpeechFinishedAt=Date.now();show('idle','Microfone parado','Clique em Iniciar microfone no notebook')};$('openTv').onclick=()=>{const w=window.open(location.origin+location.pathname+'?tv=1','lia_tv');if(!w)$('msg').textContent='O navegador bloqueou a janela. Permita pop-ups ou abra o endereço com ?tv=1 em outra aba.'};$('testVoice').onclick=()=>say('Olá! Meu nome é '+assistantName+'. Estou pronta para responder perguntas.');$('exportUnknown').onclick=exportUnknown;$('clearUnknown').onclick=()=>{if(confirm('Apagar o histórico de perguntas sem resposta deste navegador? Esta ação não pode ser desfeita.')){unknownRecords.length=0;updateUnknownInfo()}};updateUnknownInfo();
  // Tenta iniciar o microfone no notebook por padrão após carregar o site HTTPS.
  // O navegador pode exigir autorização prévia ou interação do visitante.
  if(location.protocol==='https:'||location.hostname==='localhost'){
