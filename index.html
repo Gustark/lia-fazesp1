@@ -1890,6 +1890,28 @@ body {
   .lia-blue-edge-fx::after { animation: none !important; }
 }
 </style>
+<style id="lia-connections-popup-slightly-larger">
+/* Galeria Conexões: aumento moderado, mantendo a composição e o alinhamento sob a LIA. */
+.lia-connections-widget {
+  width: min(410px, calc(100vw - 36px)) !important;
+  padding: 8px !important;
+}
+.lia-connections-frame {
+  height: clamp(200px, 33vh, 300px) !important;
+}
+.lia-connections-brand {
+  padding: 5px 8px 7px !important;
+}
+@media (max-width: 670px) {
+  .lia-connections-widget {
+    width: min(350px, calc(100vw - 20px)) !important;
+    padding: 7px !important;
+  }
+  .lia-connections-frame {
+    height: clamp(170px, 30vh, 245px) !important;
+  }
+}
+</style>
 </head>
 <body>
 <button aria-controls="adminPanel" aria-expanded="false" aria-label="Abrir configurações" class="panel-toggle" id="togglePanel" title="Abrir configurações" type="button"><span aria-hidden="true">⚙</span><span class="visually-hidden" id="togglePanelText">Mostrar painel</span></button>
