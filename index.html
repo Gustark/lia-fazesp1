@@ -1628,6 +1628,23 @@ body::before,body::after{display:none!important}
 }
 @media(prefers-reduced-motion:reduce){.lia-connections-widget{animation:none!important}.lia-connections-image{transition:none!important}}
 
+
+<style id="lia-connections-qr-cycle">
+.lia-connections-qr-settings{margin:14px 0 4px;padding:13px;border:1px solid rgba(88,169,235,.24);border-radius:13px;background:rgba(4,15,31,.48)}
+.lia-connections-qr-settings .field{margin-top:0;color:#a9d7f5}
+.lia-connections-qr-settings .lia-zip-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lia-connections-qr-settings .lia-zip-row input[type=file]{flex:1 1 170px;min-width:0}
+.lia-connections-qr-settings .lia-zip-row button{flex:0 0 auto;padding:8px 10px;font-size:11px}
+.lia-connections-qr-settings .lia-connections-status{margin:8px 0 3px;color:#a9d7f5}
+.lia-connections-qr-preview{display:flex;align-items:center;gap:10px;margin-top:9px;padding:8px 10px;border:1px solid rgba(90,180,255,.22);border-radius:10px;background:rgba(0,0,0,.22);color:#d7eaff;font-size:11px}
+.lia-connections-qr-preview[hidden]{display:none!important}
+.lia-connections-qr-preview img{width:58px;height:58px;object-fit:contain;padding:4px;border-radius:6px;background:#fff}
+.lia-connections-timing{margin:8px 0 0!important;color:#9eb6cd!important;font-size:11px!important}
+.lia-connections-qr-image{position:absolute;z-index:3;display:block;max-width:78%;max-height:88%;width:auto;height:auto;object-fit:contain;padding:12px;border-radius:13px;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.8),0 8px 32px rgba(0,0,0,.38),0 0 30px rgba(48,157,255,.28);opacity:0;transform:scale(.965);transition:opacity .65s ease,transform .65s ease;pointer-events:none}
+.lia-connections-frame.is-qr-mode .lia-connections-image{opacity:0!important}
+.lia-connections-frame.is-qr-mode .lia-connections-qr-image{opacity:1;transform:scale(1)}
+@media(max-width:670px){.lia-connections-qr-image{max-width:82%;max-height:88%;padding:9px;border-radius:11px}}
+@media(prefers-reduced-motion:reduce){.lia-connections-qr-image{transition:none!important}}
 </style>
 <style id="lia-event-background-theme">
 /* Tema visual do evento: fundo azul com trama luminosa da arte enviada. */
@@ -1890,34 +1907,6 @@ body {
   .lia-blue-edge-fx::after { animation: none !important; }
 }
 </style>
-<style id="lia-connections-popup-slightly-larger">
-/* Galeria Conexões FAZESP 2026 — popup ampliado.
-   Largura: 430–650 px (fluida, acompanha a coluna da LIA).
-   Área das fotos: 48% da altura da tela.
-   O alinhamento horizontal sob a personagem é calculado por positionConnectionsWidget() (JS). */
-.lia-connections-widget {
-  width: min(clamp(430px, 32vw, 650px), calc(100vw - 20px)) !important;
-  max-width: calc(100vw - 20px) !important;
-  padding: 8px !important;
-}
-.lia-connections-frame {
-  height: 48vh !important;
-  height: 48dvh !important;
-}
-.lia-connections-brand {
-  padding: 5px 8px 7px !important;
-}
-@media (max-width: 670px) {
-  .lia-connections-widget {
-    width: min(430px, calc(100vw - 20px)) !important;
-    padding: 7px !important;
-  }
-  .lia-connections-frame {
-    height: 48vh !important;
-    height: 48dvh !important;
-  }
-}
-</style>
 </head>
 <body>
 <button aria-controls="adminPanel" aria-expanded="false" aria-label="Abrir configurações" class="panel-toggle" id="togglePanel" title="Abrir configurações" type="button"><span aria-hidden="true">⚙</span><span class="visually-hidden" id="togglePanelText">Mostrar painel</span></button>
@@ -1950,6 +1939,19 @@ body {
   <input id="connectionsZip" type="file" accept=".zip,application/zip" aria-label="Selecionar arquivo ZIP com fotografias" />
  </div>
  <div class="lia-connections-status" id="connectionsImportStatus" role="status" aria-live="polite">Nenhum novo arquivo selecionado.</div>
+ <div class="lia-connections-qr-settings">
+  <label class="field" for="connectionsQrInput">QR Code para exibição alternada</label>
+  <div class="lia-zip-row">
+   <input id="connectionsQrInput" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" aria-label="Selecionar imagem do QR Code" />
+   <button class="secondary" id="connectionsRemoveQr" type="button" hidden>Remover QR</button>
+  </div>
+  <div class="lia-connections-status" id="connectionsQrStatus" role="status" aria-live="polite">Envie o QR Code para ativar a exibição de 15 segundos entre os ciclos de fotos.</div>
+  <div class="lia-connections-qr-preview" id="connectionsQrPreviewWrap" hidden>
+   <img id="connectionsQrPreview" alt="Prévia do QR Code cadastrado" />
+   <span>QR Code cadastrado</span>
+  </div>
+  <p class="lia-connections-timing">A galeria exibe as fotos por 30 segundos e, em seguida, mostra o QR Code por 15 segundos. Depois, o slideshow recomeça automaticamente.</p>
+ </div>
  <div class="lia-connections-preview" id="connectionsPreview" hidden>
   <div class="lia-connections-preview-head"><strong>Prévia das fotografias</strong><span id="connectionsPreviewCount"></span></div>
   <div class="lia-connections-grid" id="connectionsPreviewGrid"></div>
@@ -1994,6 +1996,7 @@ body {
  <div class="lia-connections-frame" id="liaConnectionsFrame">
   <img class="lia-connections-image" id="liaConnectionsImageA" alt="Fotografia da galeria" decoding="async" />
   <img class="lia-connections-image" id="liaConnectionsImageB" alt="Fotografia da galeria" decoding="async" />
+  <img class="lia-connections-qr-image" id="liaConnectionsQrImage" alt="QR Code do evento" decoding="async" />
  </div>
 </aside>
 
@@ -3068,6 +3071,9 @@ const CONNECTIONS_MAX_PHOTOS=400;
 const CONNECTIONS_MAX_IMAGE_BYTES=32*1024*1024;
 const CONNECTIONS_MAX_TOTAL_BYTES=400*1024*1024;
 const CONNECTIONS_SLIDE_MS=6500;
+const CONNECTIONS_PHOTO_PHASE_MS=30000;
+const CONNECTIONS_QR_PHASE_MS=15000;
+const CONNECTIONS_QR_ID='__lia_connections_qr_code__';
 const CONNECTIONS_MIME={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',bmp:'image/bmp',avif:'image/avif'};
 let connectionsDbPromise=null;
 let connectionsPendingMeta=[];
@@ -3079,6 +3085,12 @@ let connectionsActiveLayer=0;
 let connectionsRenderBusy=false;
 let connectionsRenderToken=0;
 let connectionsTimer=null;
+let connectionsPhaseTimer=null;
+let connectionsPhase='photos';
+let connectionsQrBlob=null;
+let connectionsQrPreviewUrl='';
+let connectionsQrObjectUrl='';
+let connectionsQrToken=0;
 let connectionsZipBusy=false;
 let connectionsChannel=null;
 
@@ -3111,7 +3123,7 @@ function connectionsStoreRequest(storeName,method,value){
    const readOnly=method==='getAll'||method==='get';
    tx=db.transaction(storeName,readOnly?'readonly':'readwrite');
    const store=tx.objectStore(storeName);
-   const request=method==='getAll'?store.getAll():method==='get'?store.get(value):method==='clear'?store.clear():store.put(value);
+   const request=method==='getAll'?store.getAll():method==='get'?store.get(value):method==='delete'?store.delete(value):method==='clear'?store.clear():store.put(value);
    request.onsuccess=()=>{result=request.result};
    request.onerror=()=>reject(request.error||new Error('Falha ao acessar a galeria.'));
    tx.oncomplete=()=>resolve(result);
@@ -3122,9 +3134,13 @@ function connectionsStoreRequest(storeName,method,value){
 }
 async function clearConnectionsStaging(){await connectionsStoreRequest('staging','clear')}
 function getConnectionsPhotoBlob(id){return connectionsStoreRequest('photos','get',id).then(record=>record?.blob||null)}
-function getConnectionsMetadata(){return connectionsStoreRequest('photoMeta','getAll').then(items=>(items||[]).sort((a,b)=>(a.order??0)-(b.order??0)))}
+function getConnectionsQrBlob(){return getConnectionsPhotoBlob(CONNECTIONS_QR_ID)}
+function saveConnectionsQrBlob(blob){return connectionsStoreRequest('photos','put',{id:CONNECTIONS_QR_ID,blob,updatedAt:Date.now()})}
+function removeConnectionsQrBlob(){return connectionsStoreRequest('photos','delete',CONNECTIONS_QR_ID)}
+function getConnectionsMetadata(){return connectionsStoreRequest('photoMeta','getAll').then(items=>(items||[]).filter(item=>item.id!==CONNECTIONS_QR_ID).sort((a,b)=>(a.order??0)-(b.order??0)))}
 function stageConnectionsPhoto(id,blob){return connectionsStoreRequest('staging','put',{id,blob})}
-function commitConnectionsPhotos(items){
+async function commitConnectionsPhotos(items){
+ const savedQrBlob=await getConnectionsQrBlob();
  return openConnectionsDB().then(db=>new Promise((resolve,reject)=>{
   let tx,completed=0,failed=false;
   try{
@@ -3133,6 +3149,7 @@ function commitConnectionsPhotos(items){
    const metaStore=tx.objectStore('photoMeta');
    const staging=tx.objectStore('staging');
    photos.clear();metaStore.clear();
+   if(savedQrBlob)photos.put({id:CONNECTIONS_QR_ID,blob:savedQrBlob,updatedAt:Date.now()});
    items.forEach((item,index)=>{
     const request=staging.get(item.id);
     request.onsuccess=()=>{
@@ -3152,11 +3169,17 @@ function commitConnectionsPhotos(items){
   }catch(error){reject(error)}
  }));
 }
-function clearConnectionsPhotos(){
+async function clearConnectionsPhotos(){
+ const savedQrBlob=await getConnectionsQrBlob();
  return openConnectionsDB().then(db=>new Promise((resolve,reject)=>{
   let tx;
-  try{tx=db.transaction(['photos','photoMeta'],'readwrite');tx.objectStore('photos').clear();tx.objectStore('photoMeta').clear();tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Não foi possível remover a galeria.'));tx.onabort=()=>reject(tx.error||new Error('A remoção foi interrompida.'));}
-  catch(error){reject(error)}
+  try{
+   tx=db.transaction(['photos','photoMeta'],'readwrite');
+   const photos=tx.objectStore('photos');photos.clear();
+   if(savedQrBlob)photos.put({id:CONNECTIONS_QR_ID,blob:savedQrBlob,updatedAt:Date.now()});
+   tx.objectStore('photoMeta').clear();
+   tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Não foi possível remover a galeria.'));tx.onabort=()=>reject(tx.error||new Error('A remoção foi interrompida.'));
+  }catch(error){reject(error)}
  }));
 }
 function loadConnectionsZipLibrary(){
@@ -3193,6 +3216,16 @@ function decodeConnectionsImage(blob){
 }
 function setConnectionsImportStatus(message,kind='info'){
  const el=$('connectionsImportStatus');if(!el)return;el.textContent=message;el.dataset.kind=kind;
+}
+function setConnectionsQrStatus(message,kind='info'){
+ const el=$('connectionsQrStatus');if(!el)return;el.textContent=message;el.dataset.kind=kind;
+}
+function renderConnectionsQrSettingsPreview(blob){
+ const wrap=$('connectionsQrPreviewWrap'),preview=$('connectionsQrPreview'),removeButton=$('connectionsRemoveQr');
+ if(connectionsQrPreviewUrl){try{URL.revokeObjectURL(connectionsQrPreviewUrl)}catch{}connectionsQrPreviewUrl='';}
+ if(!blob){wrap.hidden=true;preview.removeAttribute('src');removeButton.hidden=true;setConnectionsQrStatus('Envie o QR Code para ativar a exibição de 15 segundos entre os ciclos de fotos.');return;}
+ connectionsQrPreviewUrl=URL.createObjectURL(blob);preview.src=connectionsQrPreviewUrl;wrap.hidden=false;removeButton.hidden=false;
+ setConnectionsQrStatus('QR Code cadastrado. A cada 30 segundos de fotos, ele será exibido por 15 segundos.','success');
 }
 function revokeConnectionsPreviewUrls(){
  for(const url of connectionsPreviewUrls)try{URL.revokeObjectURL(url)}catch{}
@@ -3300,7 +3333,63 @@ function setConnectionsState(state){
  if(visible){positionConnectionsWidget();showConnectionsSlide(connectionsCurrentIndex);startConnectionsTimer();}
  else stopConnectionsTimer();
 }
-function stopConnectionsTimer(){if(connectionsTimer){clearInterval(connectionsTimer);connectionsTimer=null;}}
+function clearConnectionsQrPresentation(){
+ connectionsQrToken++;
+ const image=$('liaConnectionsQrImage');
+ if(image){image.onload=null;image.onerror=null;image.removeAttribute('src');}
+ $('liaConnectionsFrame')?.classList.remove('is-qr-mode');
+ if(connectionsQrObjectUrl){try{URL.revokeObjectURL(connectionsQrObjectUrl)}catch{}connectionsQrObjectUrl='';}
+}
+function stopConnectionsTimer(){
+ if(connectionsTimer){clearInterval(connectionsTimer);connectionsTimer=null;}
+ if(connectionsPhaseTimer){clearTimeout(connectionsPhaseTimer);connectionsPhaseTimer=null;}
+ connectionsPhase='photos';clearConnectionsQrPresentation();
+}
+function startConnectionsPhotoPhase(advancePhoto=false){
+ if($('liaConnectionsWidget').hidden||!connectionsPhotos.length)return;
+ if(connectionsTimer){clearInterval(connectionsTimer);connectionsTimer=null;}
+ if(connectionsPhaseTimer){clearTimeout(connectionsPhaseTimer);connectionsPhaseTimer=null;}
+ clearConnectionsQrPresentation();connectionsPhase='photos';
+ if(advancePhoto)showConnectionsSlide((connectionsCurrentIndex+1)%connectionsPhotos.length);
+ if(connectionsPhotos.length>1){
+  connectionsTimer=setInterval(()=>{
+   if(connectionsPhase==='photos'&&!connectionsRenderBusy)showConnectionsSlide((connectionsCurrentIndex+1)%connectionsPhotos.length);
+  },CONNECTIONS_SLIDE_MS);
+ }
+ if(connectionsQrBlob){connectionsPhaseTimer=setTimeout(enterConnectionsQrPhase,CONNECTIONS_PHOTO_PHASE_MS);}
+}
+async function enterConnectionsQrPhase(){
+ if($('liaConnectionsWidget').hidden||!connectionsPhotos.length||!connectionsQrBlob)return;
+ if(connectionsTimer){clearInterval(connectionsTimer);connectionsTimer=null;}
+ connectionsPhase='qr-loading';
+ const blob=connectionsQrBlob;
+ const url=URL.createObjectURL(blob);
+ const image=$('liaConnectionsQrImage');
+ const token=++connectionsQrToken;
+ image.onload=()=>{
+  if(token!==connectionsQrToken||$('liaConnectionsWidget').hidden){URL.revokeObjectURL(url);return;}
+  connectionsQrObjectUrl=url;
+  $('liaConnectionsFrame').classList.add('is-qr-mode');
+  connectionsPhase='qr';
+  connectionsPhaseTimer=setTimeout(()=>startConnectionsPhotoPhase(true),CONNECTIONS_QR_PHASE_MS);
+ };
+ image.onerror=()=>{
+  URL.revokeObjectURL(url);
+  if(token===connectionsQrToken){
+   connectionsQrBlob=null;connectionsPhase='photos';
+   removeConnectionsQrBlob().catch(error=>console.warn('[LIA] Não foi possível limpar o QR Code inválido:',error));
+   renderConnectionsQrSettingsPreview(null);
+   setConnectionsQrStatus('Não foi possível abrir a imagem do QR Code. Envie um PNG, JPG ou WEBP válido.','error');
+   startConnectionsPhotoPhase(false);
+  }
+ };
+ image.src=url;
+}
+function startConnectionsTimer(){
+ stopConnectionsTimer();
+ if(connectionsPhotos.length===0||$('liaConnectionsWidget').hidden)return;
+ startConnectionsPhotoPhase(false);
+}
 // Centraliza a galeria pelo eixo da personagem, inclusive quando o painel de configurações abre/fecha.
 function positionConnectionsWidget(){
  const widget=$('liaConnectionsWidget');
@@ -3316,9 +3405,6 @@ window.addEventListener('resize',()=>{if(!$('liaConnectionsWidget').hidden)posit
 if('ResizeObserver' in window){
  const portraitForGallery=document.querySelector('.lia-portrait');
  if(portraitForGallery){const galleryPositionObserver=new ResizeObserver(()=>positionConnectionsWidget());galleryPositionObserver.observe(portraitForGallery);}
- // O popup agora tem largura fluida (430–650 px): reposiciona se o próprio tamanho mudar.
- const galleryWidgetForObserver=document.getElementById('liaConnectionsWidget');
- if(galleryWidgetForObserver){new ResizeObserver(()=>positionConnectionsWidget()).observe(galleryWidgetForObserver);}
 }
 function startConnectionsTimer(){
  stopConnectionsTimer();
@@ -3370,6 +3456,8 @@ async function refreshConnectionsGallery(){
  connectionsRenderToken++;connectionsRenderBusy=false;
  const previousUrls=[$('liaConnectionsImageA').dataset.objectUrl,$('liaConnectionsImageB').dataset.objectUrl].filter(Boolean);
  connectionsPhotos=await getConnectionsMetadata();
+ connectionsQrBlob=await getConnectionsQrBlob();
+ renderConnectionsQrSettingsPreview(connectionsQrBlob);
  $('connectionsActiveInfo').hidden=connectionsPhotos.length===0;
  $('connectionsRemovePhotos').hidden=connectionsPhotos.length===0;
  $('connectionsTogglePresentation').disabled=connectionsPhotos.length===0;
@@ -3427,6 +3515,35 @@ async function initConnectionsGallery(){
    const button=$('connectionsRemovePhotos');button.disabled=true;
    try{await clearConnectionsPhotos();await refreshConnectionsGallery();broadcastConnectionsChange();setConnectionsImportStatus('Todas as fotografias foram removidas.');}
    catch(error){setConnectionsImportStatus(error?.message||'Não foi possível remover as fotografias.','error')}
+   finally{button.disabled=false;}
+  });
+ }
+ const qrInput=$('connectionsQrInput');
+ if(qrInput){
+  qrInput.addEventListener('change',async()=>{
+   const file=qrInput.files?.[0];qrInput.value='';if(!file)return;
+   const ext=(file.name.split('.').pop()||'').toLowerCase();
+   const validType=['image/png','image/jpeg','image/webp'].includes(file.type)||['png','jpg','jpeg','webp'].includes(ext);
+   if(!validType){setConnectionsQrStatus('Use uma imagem PNG, JPG ou WEBP para o QR Code.','error');return;}
+   if(file.size>10*1024*1024){setConnectionsQrStatus('O QR Code deve ter no máximo 10 MB.','error');return;}
+   const button=$('connectionsRemoveQr');qrInput.disabled=true;if(button)button.disabled=true;
+   try{
+    setConnectionsQrStatus('Validando e salvando o QR Code...');
+    if(!(await decodeConnectionsImage(file)))throw new Error('A imagem selecionada não pôde ser aberta.');
+    await saveConnectionsQrBlob(file);
+    connectionsQrBlob=file;renderConnectionsQrSettingsPreview(file);
+    if(!$('liaConnectionsWidget').hidden)startConnectionsTimer();
+    broadcastConnectionsChange();
+   }catch(error){setConnectionsQrStatus(error?.message||'Não foi possível salvar o QR Code.','error');}
+   finally{qrInput.disabled=false;if(button)button.disabled=false;}
+  });
+  $('connectionsRemoveQr').addEventListener('click',async()=>{
+   const button=$('connectionsRemoveQr');button.disabled=true;
+   try{
+    await removeConnectionsQrBlob();connectionsQrBlob=null;renderConnectionsQrSettingsPreview(null);
+    if(!$('liaConnectionsWidget').hidden)startConnectionsTimer();
+    broadcastConnectionsChange();
+   }catch(error){setConnectionsQrStatus(error?.message||'Não foi possível remover o QR Code.','error');}
    finally{button.disabled=false;}
   });
  }
