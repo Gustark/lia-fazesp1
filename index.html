@@ -1891,24 +1891,30 @@ body {
 }
 </style>
 <style id="lia-connections-popup-slightly-larger">
-/* Galeria Conexões: aumento moderado, mantendo a composição e o alinhamento sob a LIA. */
+/* Galeria Conexões FAZESP 2026 — popup ampliado.
+   Largura: 430–650 px (fluida, acompanha a coluna da LIA).
+   Área das fotos: 48% da altura da tela.
+   O alinhamento horizontal sob a personagem é calculado por positionConnectionsWidget() (JS). */
 .lia-connections-widget {
-  width: min(410px, calc(100vw - 36px)) !important;
+  width: min(clamp(430px, 32vw, 650px), calc(100vw - 20px)) !important;
+  max-width: calc(100vw - 20px) !important;
   padding: 8px !important;
 }
 .lia-connections-frame {
-  height: clamp(200px, 33vh, 300px) !important;
+  height: 48vh !important;
+  height: 48dvh !important;
 }
 .lia-connections-brand {
   padding: 5px 8px 7px !important;
 }
 @media (max-width: 670px) {
   .lia-connections-widget {
-    width: min(350px, calc(100vw - 20px)) !important;
+    width: min(430px, calc(100vw - 20px)) !important;
     padding: 7px !important;
   }
   .lia-connections-frame {
-    height: clamp(170px, 30vh, 245px) !important;
+    height: 48vh !important;
+    height: 48dvh !important;
   }
 }
 </style>
@@ -3310,6 +3316,9 @@ window.addEventListener('resize',()=>{if(!$('liaConnectionsWidget').hidden)posit
 if('ResizeObserver' in window){
  const portraitForGallery=document.querySelector('.lia-portrait');
  if(portraitForGallery){const galleryPositionObserver=new ResizeObserver(()=>positionConnectionsWidget());galleryPositionObserver.observe(portraitForGallery);}
+ // O popup agora tem largura fluida (430–650 px): reposiciona se o próprio tamanho mudar.
+ const galleryWidgetForObserver=document.getElementById('liaConnectionsWidget');
+ if(galleryWidgetForObserver){new ResizeObserver(()=>positionConnectionsWidget()).observe(galleryWidgetForObserver);}
 }
 function startConnectionsTimer(){
  stopConnectionsTimer();
