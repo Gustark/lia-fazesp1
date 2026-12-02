@@ -1988,6 +1988,85 @@ body {
 }
 </style>
 
+
+<style id="lia-page-border-blue-orange-flow-final">
+/* Transição REAL das linhas da moldura: gradiente contínuo azul/ciano ↔ laranja FAZESP. */
+.lia-blue-edge-fx::before {
+  animation:
+    liaBlueEdgeFlow 13s ease-in-out infinite alternate,
+    liaPageAmbientColorCycle 32s ease-in-out infinite !important;
+  will-change: transform, opacity, filter;
+}
+.lia-blue-edge-fx::after {
+  content: "" !important;
+  position: absolute !important;
+  inset: 7px !important;
+  display: block !important;
+  border: 2px solid transparent !important;
+  border-radius: 18px !important;
+  pointer-events: none !important;
+  background:
+    linear-gradient(rgba(2,5,12,.88),rgba(2,5,12,.88)) padding-box,
+    linear-gradient(110deg,
+      #1688ff 0%,
+      #53d9ff 18%,
+      #1688ff 34%,
+      #f47a20 57%,
+      #ffbd70 72%,
+      #1688ff 100%) border-box !important;
+  background-size: 100% 100%, 320% 320% !important;
+  background-position: 0 0, 0% 50% !important;
+  background-clip: padding-box, border-box !important;
+  box-shadow:
+    inset 0 0 22px rgba(25,137,255,.16),
+    inset 0 0 58px rgba(25,137,255,.055),
+    0 0 16px rgba(25,137,255,.30),
+    0 0 34px rgba(244,122,32,.14),
+    0 0 54px rgba(25,137,255,.12) !important;
+  opacity: .98 !important;
+  animation:
+    liaPageBorderGradientTravel 30s ease-in-out infinite alternate,
+    liaPageBorderGlowPulse 4.6s ease-in-out infinite !important;
+  will-change: background-position, opacity, box-shadow;
+}
+@keyframes liaPageBorderGradientTravel {
+  0%   { background-position: 0 0, 0% 50%; }
+  100% { background-position: 0 0, 100% 50%; }
+}
+@keyframes liaPageBorderGlowPulse {
+  0%,100% {
+    opacity: .78;
+    box-shadow:
+      inset 0 0 18px rgba(25,137,255,.12),
+      inset 0 0 46px rgba(25,137,255,.04),
+      0 0 13px rgba(25,137,255,.22),
+      0 0 25px rgba(244,122,32,.10),
+      0 0 42px rgba(25,137,255,.09);
+  }
+  50% {
+    opacity: 1;
+    box-shadow:
+      inset 0 0 30px rgba(25,137,255,.22),
+      inset 0 0 72px rgba(25,137,255,.09),
+      0 0 24px rgba(25,137,255,.42),
+      0 0 42px rgba(244,122,32,.27),
+      0 0 66px rgba(25,137,255,.18);
+  }
+}
+@keyframes liaPageAmbientColorCycle {
+  0%,100% { filter: blur(13px) saturate(175%) hue-rotate(0deg); }
+  50%     { filter: blur(13px) saturate(190%) hue-rotate(180deg); }
+}
+@media(max-width:670px) {
+  .lia-blue-edge-fx::after { inset: 4px !important; border-radius: 13px !important; }
+  .lia-blue-edge-fx::before { animation-duration: 13s, 32s !important; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .lia-blue-edge-fx::before,
+  .lia-blue-edge-fx::after { animation: none !important; }
+}
+</style>
+
 </head>
 <body>
 <button aria-controls="adminPanel" aria-expanded="false" aria-label="Abrir configurações" class="panel-toggle" id="togglePanel" title="Abrir configurações" type="button"><span aria-hidden="true">⚙</span><span class="visually-hidden" id="togglePanelText">Mostrar painel</span></button>
